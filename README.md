@@ -9,6 +9,30 @@
 
 A Minecraft to Discord and back link plugin
 
+## Building this Paper 26.3 fork
+
+This fork preserves DiscordSRV's upstream history and GPL licence. It builds with
+JDK 25 and the included Gradle wrapper against the pinned Paper API
+`26.3.build.26-alpha`. Set `JAVA_HOME` to a JDK 25 installation, then run:
+
+```sh
+./gradlew --no-daemon build publishToMavenLocal
+```
+
+`build` runs the existing unit tests, checks licence headers without rewriting
+source files, and runs `verifyPaperApi`. That task checks the resolved compile
+dependency against the pin and prints `paper-api:jar:26.3.build.26-alpha`.
+
+The plugin is `build/libs/DiscordSRV-1.30.5-paper26.3.1.jar`. The local Maven
+publication is `com.discordsrv:discordsrv:1.30.5-paper26.3.1`; it contains the
+shaded plugin as the main artifact for consumers using `provided` scope.
+An alternate local Maven repository can be selected with
+`-Dmaven.repo.local=/path/to/repository`.
+
+Compilation and unit tests do not establish runtime compatibility with Paper
+26.3 or verify a live Discord connection. This build does not start a server or
+connect a bot.
+
 [![](https://bstats.org/signatures/bukkit/DiscordSRV.svg)](https://bstats.org/plugin/bukkit/DiscordSRV/387 "DiscordSRV on bStats")
 
 ## Thanks to:

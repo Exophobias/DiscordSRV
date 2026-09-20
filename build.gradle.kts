@@ -16,14 +16,14 @@ plugins {
 group = "com.discordsrv"
 val minecraftVersion = project.properties["minecraftVersion"]!!.toString()
 val paperApiVersion = project.properties["paperVersion"]!!.toString()
-val targetJavaVersion = 1.8
+val targetJavaVersion = 25
 
 java {
     val javaVersion = JavaVersion.toVersion(targetJavaVersion)
     sourceCompatibility = javaVersion
     targetCompatibility = javaVersion
 
-    disableAutoTargetJvm() // required because paper-api uses Java 21 (w/ gradle metadata)
+    toolchain.languageVersion.set(JavaLanguageVersion.of(targetJavaVersion))
 }
 
 indraSpotlessLicenser {
@@ -85,7 +85,7 @@ tasks {
     }
 
     jar {
-        finalizedBy("spotlessApply", "shadowJar")
+        finalizedBy("shadowJar")
         archiveFileName.set(project.name + "-" + archiveVersion.get() + "-original.jar")
 
         manifest.attributes(mapOf<String, String>(
@@ -148,6 +148,23 @@ tasks {
         exclude("org/jetbrains/annotations/**")
         exclude("org/intellij/lang/annotations/**")
     }
+}
+
+val verifyPaperApi by tasks.registering {
+    group = "verification"
+    description = "Verifies and prints the resolved Paper API compile dependency."
+    doLast {
+        val paperApi = configurations.compileClasspath.get().resolvedConfiguration.resolvedArtifacts
+            .single { it.moduleVersion.id.group == "io.papermc.paper" && it.name == "paper-api" }
+        check(paperApi.moduleVersion.id.version == paperApiVersion) {
+            "Expected Paper API $paperApiVersion, resolved ${paperApi.moduleVersion.id.version}"
+        }
+        println("paper-api:jar:${paperApi.moduleVersion.id.version}")
+    }
+}
+
+tasks.check {
+    dependsOn(verifyPaperApi, "spotlessCheck")
 }
 
 publishing {
@@ -231,8 +248,8 @@ dependencies {
     compileOnlyApi("org.jetbrains:annotations:23.0.0")
 
     // Lombok
-    compileOnly("org.projectlombok:lombok:1.18.38")
-    annotationProcessor("org.projectlombok:lombok:1.18.38")
+    compileOnly("org.projectlombok:lombok:1.18.42")
+    annotationProcessor("org.projectlombok:lombok:1.18.42")
 
     // Apache Commons, guava
     implementation("commons-io:commons-io:2.11.0")
