@@ -1,3 +1,5 @@
+import com.diffplug.gradle.spotless.SpotlessExtension
+import com.diffplug.spotless.LineEnding
 import org.apache.tools.ant.filters.ReplaceTokens
 import java.util.*
 
@@ -24,6 +26,11 @@ java {
     targetCompatibility = javaVersion
 
     toolchain.languageVersion.set(JavaLanguageVersion.of(targetJavaVersion))
+}
+
+// Match the committed Java sources on every host, including Windows.
+extensions.configure<SpotlessExtension> {
+    lineEndings = LineEnding.UNIX
 }
 
 indraSpotlessLicenser {

@@ -1,0 +1,2 @@
+# Keep Java checkouts aligned with the portable Spotless convention.
+*.java text eol=lf
