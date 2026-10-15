@@ -22,104 +22,86 @@ package github.scarsz.discordsrv.commands;
 
 import github.scarsz.discordsrv.DiscordSRV;
 import github.scarsz.discordsrv.util.GamePermissionUtil;
-import github.scarsz.discordsrv.util.LangUtil;
-import github.scarsz.discordsrv.util.MessageUtil;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 
 import java.lang.reflect.Method;
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class CommandHelp {
-
-    private static List<ChatColor> disallowedChatColorCharacters = new ArrayList<ChatColor>() {{
-        add(ChatColor.BLACK);
-        add(ChatColor.DARK_BLUE);
-        add(ChatColor.GRAY);
-        add(ChatColor.DARK_GRAY);
-        add(ChatColor.WHITE);
-        add(ChatColor.MAGIC);
-        add(ChatColor.BOLD);
-        add(ChatColor.STRIKETHROUGH);
-        add(ChatColor.UNDERLINE);
-        add(ChatColor.ITALIC);
-        add(ChatColor.RESET);
-    }};
+    private record Entry(String form, String description) {}
 
     @Command(commandNames = { "?", "help" },
-            helpMessage = "Shows command help for DiscordSRV's commands",
-            permission = "discordsrv.help",
-            usageExample = "help [command]"
-    )
+            helpMessage = "Show permitted commands", permission = "discordsrv.help",
+            usageExample = "help [page|staff]")
     public static void execute(CommandSender sender, String[] args) {
-        if (args.length == 0) {
-            help(sender);
-        } else {
-            help(sender, Arrays.asList(args));
-        }
+        show(sender, args, DiscordSRV.getPlugin().getCommandManager().getCommands());
     }
 
-    private static void help(CommandSender sender) {
-        ChatColor titleColor = ChatColor.RESET, commandColor = ChatColor.RESET;
-        while (disallowedChatColorCharacters.contains(titleColor))
-            titleColor = ChatColor.values()[ThreadLocalRandom.current().nextInt(ChatColor.values().length)];
-        while (disallowedChatColorCharacters.contains(commandColor) || commandColor == titleColor)
-            commandColor = ChatColor.values()[ThreadLocalRandom.current().nextInt(ChatColor.values().length)];
-
-        List<Method> commandMethods = new ArrayList<>();
-        for (Method method : DiscordSRV.getPlugin().getCommandManager().getCommands().values())
-            if (!commandMethods.contains(method)) commandMethods.add(method);
-
-        MessageUtil.sendMessage(sender, ChatColor.DARK_GRAY + "================[ " + titleColor + "DiscordSRV" + ChatColor.DARK_GRAY + " ]================");
-        for (Method commandMethod : commandMethods) {
-            Command commandAnnotation = commandMethod.getAnnotation(Command.class);
-
-            // make sure sender has permission to run the commands before showing them permissions for it
-            if (!GamePermissionUtil.hasPermission(sender, commandAnnotation.permission())) continue;
-
-            MessageUtil.sendMessage(sender, ChatColor.GRAY + "- " + commandColor + "/discord " + String.join("/", commandAnnotation.commandNames()));
-            MessageUtil.sendMessage(sender, "    " + ChatColor.ITALIC + commandAnnotation.helpMessage());
-            if (!commandAnnotation.usageExample().equals("")) MessageUtil.sendMessage(sender, "    " + ChatColor.GRAY + ChatColor.ITALIC + "ex. /discord " + commandAnnotation.usageExample());
-        }
+    public static boolean hasStaff(CommandSender sender, Map<String, Method> commands) {
+        return !entries(sender, commands, true).isEmpty();
     }
 
-    /**
-     * Send help specific for the given commands
-     * @param sender
-     * @param commands
-     */
-    private static void help(CommandSender sender, List<String> commands) {
-        ChatColor titleColor = ChatColor.RESET, commandColor = ChatColor.RESET;
-        while (disallowedChatColorCharacters.contains(titleColor))
-            titleColor = ChatColor.values()[ThreadLocalRandom.current().nextInt(ChatColor.values().length - 1)];
-        while (disallowedChatColorCharacters.contains(commandColor) || commandColor == titleColor)
-            commandColor = ChatColor.values()[ThreadLocalRandom.current().nextInt(ChatColor.values().length - 1)];
+    private static List<Entry> entries(CommandSender sender, Map<String, Method> commands, boolean staff) {
+        List<Entry> result = new ArrayList<>();
+        commands.values().stream().distinct()
+                .sorted(Comparator.comparing(method -> method.getAnnotation(Command.class).commandNames()[0].equals("debug")
+                        ? "zzdebug" : method.getAnnotation(Command.class).commandNames()[0]))
+                .forEach(method -> {
+                    Command command = method.getAnnotation(Command.class);
+                    if (!GamePermissionUtil.hasPermission(sender, command.permission())) return;
+                    String name = command.commandNames()[0];
+                    boolean isStaff = !Set.of("?", "help", "link", "linked", "unlink").contains(name);
+                    if (isStaff == staff) {
+                        String form = switch (name) {
+                            case "?", "help" -> "help [page]";
+                            case "broadcast", "bcast" -> name + " [channel] <message>";
+                            case "language" -> "language <language>";
+                            default -> name;
+                        };
+                        result.add(new Entry(form, command.helpMessage()));
+                    }
+                    if (staff && Set.of("linked", "unlink").contains(name)
+                            && sender.hasPermission("discordsrv.linked.others")) {
+                        result.add(new Entry(name + " <player>", "Manage another player's Discord link"));
+                    }
+                });
+        return result;
+    }
 
-        List<Method> commandMethodsList = new LinkedList<>();
-        Map<String, Method> commandMethods = DiscordSRV.getPlugin().getCommandManager().getCommands();
-        for (String commandName : commands) {
-            if (commandMethods.containsKey(commandName)) {
-                commandMethodsList.add(DiscordSRV.getPlugin().getCommandManager().getCommands().get(commandName));
-            }
-        }
-
-        if (commandMethodsList.isEmpty()) {
-            MessageUtil.sendMessage(sender, LangUtil.Message.COMMAND_DOESNT_EXIST.toString());
+    public static void show(CommandSender sender, String[] args, Map<String, Method> commands) {
+        List<Entry> player = entries(sender, commands, false);
+        List<Entry> staff = entries(sender, commands, true);
+        boolean directStaff = args.length > 0 && args[0].equalsIgnoreCase("staff");
+        if (directStaff && staff.isEmpty()) {
+            sender.sendMessage(ChatColor.RED + "You do not have permission to use these commands.");
             return;
         }
-
-        MessageUtil.sendMessage(sender, ChatColor.DARK_GRAY + "===================[ " + titleColor + "DiscordSRV" + ChatColor.DARK_GRAY + " ]===================");
-        for (Method commandMethod : commandMethodsList) {
-            Command commandAnnotation = commandMethod.getAnnotation(Command.class);
-
-            // make sure sender has permission to run the commands before showing them permissions for it
-            if (!GamePermissionUtil.hasPermission(sender, commandAnnotation.permission())) continue;
-
-            MessageUtil.sendMessage(sender, ChatColor.GRAY + "- " + commandColor + "/discord " + String.join("/", commandAnnotation.commandNames()));
-            MessageUtil.sendMessage(sender, "   " + ChatColor.ITALIC + commandAnnotation.helpMessage());
-            if (!commandAnnotation.usageExample().equals("")) MessageUtil.sendMessage(sender, "   " + ChatColor.GRAY + ChatColor.ITALIC + "ex. /discord " + commandAnnotation.usageExample());
+        int ordinaryPages = (player.size() + 7) / 8;
+        int total = ordinaryPages + (staff.size() + 7) / 8;
+        if (total == 0) {
+            sender.sendMessage(ChatColor.RED + "You do not have permission to use these commands.");
+            return;
         }
+        int requested = 1;
+        try {
+            if (args.length > (directStaff ? 1 : 0)) requested = Integer.parseInt(args[directStaff ? 1 : 0]);
+        } catch (NumberFormatException ignored) { }
+        int page = directStaff ? ordinaryPages + Math.max(1, requested) : requested;
+        page = Math.max(1, Math.min(total, page));
+        boolean staffPage = page > ordinaryPages;
+        List<Entry> section = staffPage ? staff : player;
+        int offset = ((staffPage ? page - ordinaryPages : page) - 1) * 8;
+        sender.sendMessage(ChatColor.DARK_GRAY + "  ---------- " + ChatColor.GREEN + "DiscordSRV"
+                + (staffPage ? " Staff" : "") + (total > 1 ? ChatColor.DARK_GRAY + " (" + ChatColor.WHITE
+                + page + ChatColor.DARK_GRAY + "/" + ChatColor.WHITE + total + ChatColor.DARK_GRAY + ")" : "")
+                + ChatColor.DARK_GRAY + " ----------");
+        for (Entry entry : section.subList(offset, Math.min(section.size(), offset + 8))) {
+            sender.sendMessage(ChatColor.GREEN + "/discord " + entry.form() + ChatColor.DARK_GRAY
+                    + " - " + ChatColor.GRAY + entry.description());
+        }
+        sender.sendMessage(ChatColor.DARK_GRAY + (page < total ? "  ---------- " + ChatColor.GREEN
+                + "/discord help " + (page + 1) + ChatColor.GRAY + " for more" + ChatColor.DARK_GRAY
+                + " ----------" : "  ----------------------------------------"));
     }
-
 }

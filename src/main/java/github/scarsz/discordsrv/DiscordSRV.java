@@ -1604,6 +1604,13 @@ public class DiscordSRV extends JavaPlugin {
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command bukkitCommand, @NotNull String alias, String[] args) {
         if (!isEnabled()) return Collections.emptyList();
 
+        if (args.length == 0) return Collections.emptyList();
+        if (args[0].equalsIgnoreCase("help") && args.length == 2) {
+            List<String> pages = new ArrayList<>();
+            if (github.scarsz.discordsrv.commands.CommandHelp.hasStaff(sender, commandManager.getCommands())
+                    && "staff".startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) pages.add("staff");
+            return pages;
+        }
         String command = args[0];
         String[] commandArgs = Arrays.stream(args).skip(1).toArray(String[]::new);
 
@@ -1620,7 +1627,7 @@ public class DiscordSRV extends JavaPlugin {
                         if (GamePermissionUtil.hasPermission(sender, commandPair.getValue().getAnnotation(github.scarsz.discordsrv.commands.Command.class).permission()))
                             add(commandPair.getKey());
             }};
-        return null;
+        return Collections.emptyList();
     }
 
     @SuppressWarnings("deprecation")

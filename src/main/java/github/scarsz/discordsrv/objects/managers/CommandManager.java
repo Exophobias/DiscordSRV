@@ -82,10 +82,7 @@ public class CommandManager {
 
     public boolean handle(CommandSender sender, String command, String[] args) {
         if (command == null) {
-            OfflinePlayer offlinePlayer = sender instanceof Player ? Bukkit.getOfflinePlayer(((Player)sender).getUniqueId()) : null;
-            String message = PlaceholderUtil.replacePlaceholders(LangUtil.Message.DISCORD_COMMAND.toString(), offlinePlayer)
-                    .replace("{INVITE}", DiscordSRV.config().getString("DiscordInviteLink"));
-            for (String line : message.split("\n")) MessageUtil.sendMessage(sender, line);
+            CommandHelp.show(sender, args, commands);
             return true;
         }
 
@@ -95,7 +92,7 @@ public class CommandManager {
                 Command commandAnnotation = commandMethod.getAnnotation(Command.class);
 
                 if (!GamePermissionUtil.hasPermission(sender, commandAnnotation.permission())) {
-                    MessageUtil.sendMessage(sender, LangUtil.Message.NO_PERMISSION.toString());
+                    sender.sendMessage(ChatColor.RED + "You do not have permission to use this command.");
                     return true;
                 }
 
@@ -110,7 +107,8 @@ public class CommandManager {
                 DiscordSRV.error(e);
             }
         } else {
-            MessageUtil.sendMessage(sender, LangUtil.Message.COMMAND_DOESNT_EXIST.toString());
+            sender.sendMessage(ChatColor.RED + "Unknown subcommand.");
+            CommandHelp.show(sender, new String[0], commands);
         }
 
         return true;
