@@ -45,7 +45,7 @@ public class CommandHelp {
     private static List<Entry> entries(CommandSender sender, Map<String, Method> commands, boolean staff) {
         List<Entry> result = new ArrayList<>();
         commands.values().stream().distinct()
-                .sorted(Comparator.comparing(method -> method.getAnnotation(Command.class).commandNames()[0].equals("debug")
+                .sorted(Comparator.comparing(method -> method.getAnnotation(Command.class).commandNames()[0].equals("debugger")
                         ? "zzdebug" : method.getAnnotation(Command.class).commandNames()[0]))
                 .forEach(method -> {
                     Command command = method.getAnnotation(Command.class);
@@ -55,15 +55,20 @@ public class CommandHelp {
                     if (isStaff == staff) {
                         String form = switch (name) {
                             case "?", "help" -> "help [page]";
-                            case "broadcast", "bcast" -> name + " [channel] <message>";
-                            case "language" -> "language <language>";
+                            case "broadcast", "bcast" -> name + " [#channel] <message>";
+                            case "language" -> "language <language> [-confirm]";
+                            case "debugger" -> "debugger [start|stop|upload]";
                             default -> name;
                         };
                         result.add(new Entry(form, command.helpMessage()));
                     }
+                    if (staff && name.equals("link") && GamePermissionUtil.hasPermission(sender, "discordsrv.link.others")) {
+                        result.add(new Entry("link <player> <Discord user>", "Link another player to a Discord account"));
+                    }
                     if (staff && Set.of("linked", "unlink").contains(name)
-                            && sender.hasPermission("discordsrv.linked.others")) {
-                        result.add(new Entry(name + " <player>", "Manage another player's Discord link"));
+                            && sender.hasPermission("discordsrv." + name + ".others")) {
+                        result.add(new Entry(name + " <player>", name.equals("linked")
+                                ? "Show another player's Discord account" : "Remove another player's Discord link"));
                     }
                 });
         return result;
@@ -87,7 +92,7 @@ public class CommandHelp {
         try {
             if (args.length > (directStaff ? 1 : 0)) requested = Integer.parseInt(args[directStaff ? 1 : 0]);
         } catch (NumberFormatException ignored) { }
-        int page = directStaff ? ordinaryPages + Math.max(1, requested) : requested;
+        int page = directStaff ? ordinaryPages + Math.clamp(requested, 1, total - ordinaryPages) : requested;
         page = Math.max(1, Math.min(total, page));
         boolean staffPage = page > ordinaryPages;
         List<Entry> section = staffPage ? staff : player;

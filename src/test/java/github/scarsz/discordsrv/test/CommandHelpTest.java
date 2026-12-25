@@ -78,4 +78,52 @@ class CommandHelpTest {
         assertTrue(output.getFirst().contains("Staff"));
         assertEquals(3, output.size());
     }
+
+    @Test void completionAndTargetedCommandsRequireTheirOwnGrants() {
+        var manager = new CommandManager();
+        var output = new ArrayList<String>();
+        var grants = new HashSet<>(Set.of("discordsrv.discord", "discordsrv.help", "discordsrv.link",
+                "discordsrv.linked", "discordsrv.unlink"));
+        var sender = sender(grants, output);
+        assertFalse(manager.complete(sender, new String[]{""}).contains("reload"));
+        assertEquals(List.of(), manager.complete(sender, new String[]{"help", ""}));
+        manager.handle(sender, "link", new String[]{"Alex", "123"});
+        manager.handle(sender, "linked", new String[]{"Alex"});
+        manager.handle(sender, "clearlinked", new String[]{"Alex"});
+        assertEquals(3, output.size());
+        assertTrue(output.stream().allMatch(line -> line.contains("permission")));
+
+        grants.add("discordsrv.linked.others");
+        assertEquals(List.of("staff"), manager.complete(sender, new String[]{"?", "St"}));
+        output.clear();
+        CommandHelp.show(sender, new String[]{"staff", "2147483647"}, manager.getCommands());
+        assertTrue(output.getFirst().contains("Staff"));
+        assertTrue(output.get(1).contains("/discord linked <player>"));
+        assertEquals(3, output.size());
+        output.clear();
+        manager.handle(sender, "unlink", new String[]{"Alex"});
+        assertTrue(output.getFirst().contains("permission"));
+        grants.remove("discordsrv.help");
+        assertEquals(List.of(), manager.complete(sender, new String[]{"help", ""}));
+    }
+
+    @Test void staffNavigationRespectsThePageSizeAndPlacesDebugLast() {
+        var manager = new CommandManager();
+        var output = new ArrayList<String>();
+        var sender = sender(Set.of("discordsrv.discord", "discordsrv.help", "discordsrv.link",
+                "discordsrv.linked", "discordsrv.unlink", "discordsrv.link.others", "discordsrv.linked.others",
+                "discordsrv.unlink.others", "discordsrv.language", "discordsrv.bcast", "discordsrv.reload",
+                "discordsrv.resync", "discordsrv.debug"), output);
+        manager.handle(sender, null, new String[0]);
+        assertTrue(output.getLast().contains("/discord help 2"));
+        assertFalse(String.join("\n", output).contains("<player>"));
+        output.clear();
+        CommandHelp.show(sender, new String[]{"staff"}, manager.getCommands());
+        assertEquals(10, output.size());
+        assertTrue(output.getFirst().contains("Staff"));
+        assertTrue(output.get(8).contains("/discord debugger"));
+        assertTrue(String.join("\n", output).contains("/discord link <player> <Discord user>"));
+        assertTrue(String.join("\n", output).contains("/discord unlink <player>"));
+        assertFalse(output.getLast().contains("for more"));
+    }
 }

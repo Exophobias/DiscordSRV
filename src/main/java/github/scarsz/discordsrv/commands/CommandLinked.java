@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
 public class CommandLinked {
 
     @Command(commandNames = { "linked" },
-            helpMessage = "Checks what Discord user your (or someone else's) MC account is linked to",
+            helpMessage = "Show your linked Discord account",
             permission = "discordsrv.linked"
     )
     public static void execute(CommandSender sender, String[] args) {
@@ -75,7 +75,7 @@ public class CommandLinked {
             String target = args[0];
             String joinedTarget = String.join(" ", args);
 
-            if (args.length == 1 && target.length() == 32 || target.length() == 36) {
+            if (args.length == 1 && (target.length() == 32 || target.length() == 36)) {
                 // target is UUID
                 notifyInterpret(sender, "UUID");
                 OfflinePlayer player = Bukkit.getOfflinePlayer(UUID.fromString(target));

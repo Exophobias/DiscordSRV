@@ -33,12 +33,26 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
+import java.io.File;
 import java.lang.reflect.Method;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public class PlayerUtil {
+
+    public static int countPlayerFiles(File worldFolder) {
+        if (worldFolder == null) return 0;
+        File data = new File(worldFolder, "playerdata");
+        if (!data.isDirectory()) {
+            // 26.1+ stores the primary world under dimensions/minecraft/overworld.
+            var world = worldFolder.toPath().toAbsolutePath().normalize();
+            if (!world.endsWith("dimensions/minecraft/overworld")) return 0;
+            data = world.resolve("../../../players/data").normalize().toFile();
+        }
+        File[] files = data.listFiles(file -> file.getName().endsWith(".dat") && file.isFile());
+        return files == null ? 0 : files.length;
+    }
 
     public static List<Player> getOnlinePlayers() {
         return getOnlinePlayers(false);

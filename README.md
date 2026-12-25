@@ -23,11 +23,22 @@ JDK 25 and the included Gradle wrapper against the pinned Paper API
 source files, and runs `verifyPaperApi`. That task checks the resolved compile
 dependency against the pin and prints `paper-api:jar:26.3.build.26-alpha`.
 
-The plugin is `build/libs/DiscordSRV-1.30.5-paper26.3.1.jar`. The local Maven
-publication is `com.discordsrv:discordsrv:1.30.5-paper26.3.1`; it contains the
+The plugin is `build/libs/DiscordSRV-1.30.6-paper26.3.1.jar`. The local Maven
+publication is `com.discordsrv:discordsrv:1.30.6-paper26.3.1`; it contains the
 shaded plugin as the main artifact for consumers using `provided` scope.
 An alternate local Maven repository can be selected with
 `-Dmaven.repo.local=/path/to/repository`.
+
+This build includes upstream 1.30.6 at `7d1365f2`. It preserves the Paper target
+and permission-filtered command pages. The 1.30.5 and 1.30.6 configuration files
+have the same settings. Startup accepts either release's marker, including the
+corresponding `-paper26.3.1` marker, without rewriting or renaming any file.
+Other versions require a reviewed migration before startup. Keep the existing
+operator configuration and verify the marker before replacing the plugin.
+The language reset command is a separate explicit operator action.
+Other-player link, lookup and unlink forms require their own base permission and
+respectively `discordsrv.link.others`, `discordsrv.linked.others` and
+`discordsrv.unlink.others`. Lookup rights alone cannot remove another link.
 
 Compilation and unit tests do not establish runtime compatibility with Paper
 26.3 or verify a live Discord connection. This build does not start a server or

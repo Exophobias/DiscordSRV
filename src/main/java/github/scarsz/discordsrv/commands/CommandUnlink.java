@@ -70,7 +70,7 @@ public class CommandUnlink {
                 MessageUtil.sendMessage(sender, LangUtil.Message.LINK_FAIL_NOT_ASSOCIATED_WITH_AN_ACCOUNT.toString());
             }
         } else {
-            if (!sender.hasPermission("discordsrv.linked.others")) {
+            if (!sender.hasPermission("discordsrv.unlink.others")) {
                 MessageUtil.sendMessage(sender, LangUtil.Message.NO_PERMISSION.toString());
                 return;
             }
@@ -78,7 +78,7 @@ public class CommandUnlink {
             String target = args[0];
             String joinedTarget = String.join(" ", args);
 
-            if (target.length() == 32 || target.length() == 36 && args.length == 1) {
+            if (args.length == 1 && (target.length() == 32 || target.length() == 36)) {
                 // target is UUID
                 CommandLinked.notifyInterpret(sender, "UUID");
                 OfflinePlayer player = Bukkit.getOfflinePlayer(UUID.fromString(target));

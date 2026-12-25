@@ -21,7 +21,13 @@
 package github.scarsz.discordsrv.test;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static github.scarsz.discordsrv.util.PlayerUtil.countPlayerFiles;
 import static github.scarsz.discordsrv.util.PlayerUtil.convertTargetSelectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -40,4 +46,19 @@ public class PlayerUtilTest {
         assertEquals("@everyone @ax", convertTargetSelectors("@everyone @ax", null));
     }
 
+    @Test
+    public void countsActualPlayerFilesAcrossLayouts(@TempDir Path root) throws IOException {
+        Path primary = Files.createDirectories(root.resolve("dimensions/minecraft/overworld"));
+        Path players = Files.createDirectories(root.resolve("players/data"));
+        Files.createFile(players.resolve("alice.dat"));
+        Files.createFile(players.resolve("bob.dat"));
+        Files.createFile(players.resolve("bob.dat_old"));
+        Files.createDirectory(players.resolve("folder.dat"));
+        assertEquals(2, countPlayerFiles(primary.toFile()));
+        assertEquals(0, countPlayerFiles(null));
+        assertEquals(0, countPlayerFiles(root.resolve("unrelated/other/world").toFile()));
+        Path legacy = Files.createDirectories(primary.resolve("playerdata"));
+        Files.createFile(legacy.resolve("alex.dat"));
+        assertEquals(1, countPlayerFiles(primary.toFile()));
+    }
 }

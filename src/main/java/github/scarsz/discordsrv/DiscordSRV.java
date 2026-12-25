@@ -94,6 +94,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Warning;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
@@ -119,12 +120,12 @@ import javax.security.auth.login.LoginException;
 import java.io.*;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -148,6 +149,7 @@ public class DiscordSRV extends JavaPlugin {
     public static boolean updateChecked = false;
     public static boolean invalidBotToken = false;
     private static boolean offlineUuidAvatarUrlNagged = false;
+    private static final AtomicBoolean invalidAvatarUrlWarned = new AtomicBoolean();
     public static boolean updateIsAvailable = false;
     public static String version = "";
 
@@ -481,6 +483,9 @@ public class DiscordSRV extends JavaPlugin {
         ConfigUtil.logMissingOptions();
         DiscordSRV.debug("Language is " + config.getLanguage().getName());
 
+        // Placeholder expansion also runs on worker threads. Resolve Bukkit state here.
+        List<World> worlds = Bukkit.getWorlds();
+        primaryWorldFolder = worlds.isEmpty() ? null : worlds.getFirst().getWorldFolder();
         version = getDescription().getVersion();
         Thread initThread = new Thread(this::init, "DiscordSRV - Initialization");
         initThread.setUncaughtExceptionHandler((t, e) -> {
@@ -490,10 +495,6 @@ public class DiscordSRV extends JavaPlugin {
             getLogger().severe("DiscordSRV failed to load properly: " + e.getMessage() + ". See " + github.scarsz.discordsrv.util.DebugUtil.run("DiscordSRV") + " for more information. Can't figure it out? Go to https://discordsrv.com/discord for help");
         });
         initThread.start();
-
-        if (Bukkit.getWorlds().size() > 0) {
-            playerDataFolder = new File(Bukkit.getWorlds().get(0).getWorldFolder().getAbsolutePath(), "/playerdata");
-        }
     }
 
     public void disablePlugin() {
@@ -1602,32 +1603,7 @@ public class DiscordSRV extends JavaPlugin {
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command bukkitCommand, @NotNull String alias, String[] args) {
-        if (!isEnabled()) return Collections.emptyList();
-
-        if (args.length == 0) return Collections.emptyList();
-        if (args[0].equalsIgnoreCase("help") && args.length == 2) {
-            List<String> pages = new ArrayList<>();
-            if (github.scarsz.discordsrv.commands.CommandHelp.hasStaff(sender, commandManager.getCommands())
-                    && "staff".startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) pages.add("staff");
-            return pages;
-        }
-        String command = args[0];
-        String[] commandArgs = Arrays.stream(args).skip(1).toArray(String[]::new);
-
-        if (command.equals(""))
-            return new ArrayList<String>() {{
-                for (Map.Entry<String, Method> command : getCommandManager().getCommands().entrySet())
-                    if (GamePermissionUtil.hasPermission(sender, command.getValue().getAnnotation(github.scarsz.discordsrv.commands.Command.class).permission()))
-                        add(command.getKey());
-            }};
-        if (commandArgs.length == 0)
-            return new ArrayList<String>() {{
-                for (Map.Entry<String, Method> commandPair : getCommandManager().getCommands().entrySet())
-                    if (commandPair.getKey().toLowerCase().startsWith(command.toLowerCase()))
-                        if (GamePermissionUtil.hasPermission(sender, commandPair.getValue().getAnnotation(github.scarsz.discordsrv.commands.Command.class).permission()))
-                            add(commandPair.getKey());
-            }};
-        return Collections.emptyList();
+        return isEnabled() ? commandManager.complete(sender, args) : Collections.emptyList();
     }
 
     @SuppressWarnings("deprecation")
@@ -2100,25 +2076,16 @@ public class DiscordSRV extends JavaPlugin {
     }
 
     public static String getAvatarUrl(String username, UUID uuid) {
-        String avatarUrl = constructAvatarUrl(username, uuid, "");
-        avatarUrl = PlaceholderUtil.replacePlaceholdersToDiscord(avatarUrl);
-        return avatarUrl;
+        return constructAvatarUrl(username, uuid, "", null);
     }
     private static String getAvatarUrl(OfflinePlayer player) {
-        if (player.isOnline()) {
-            return getAvatarUrl(player.getPlayer());
-        } else {
-            String avatarUrl = constructAvatarUrl(player.getName(), player.getUniqueId(), "");
-            avatarUrl = PlaceholderUtil.replacePlaceholdersToDiscord(avatarUrl, player);
-            return avatarUrl;
-        }
+        if (player.isOnline()) return getAvatarUrl(player.getPlayer());
+        return constructAvatarUrl(player.getName(), player.getUniqueId(), "", player);
     }
     public static String getAvatarUrl(Player player) {
-        String avatarUrl = constructAvatarUrl(player.getName(), player.getUniqueId(), NMSUtil.getTexture(player));
-        avatarUrl = PlaceholderUtil.replacePlaceholdersToDiscord(avatarUrl, player);
-        return avatarUrl;
+        return constructAvatarUrl(player.getName(), player.getUniqueId(), NMSUtil.getTexture(player), player);
     }
-    private static String constructAvatarUrl(String username, UUID uuid, String texture) {
+    private static String constructAvatarUrl(String username, UUID uuid, String texture, OfflinePlayer context) {
         boolean offline = uuid == null || PlayerUtil.uuidIsOffline(uuid);
         OfflinePlayer player = null;
         if (StringUtils.isNotBlank(username) && offline) {
@@ -2140,45 +2107,36 @@ public class DiscordSRV extends JavaPlugin {
         }
 
         String avatarUrl = DiscordSRV.config().getString("AvatarUrl");
-        String defaultUrl = "https://crafthead.net/helm/{uuid-nodashes}/{size}#{texture}";
-        String offlineUrl = "https://crafthead.net/helm/{username}/{size}#{texture}";
-
-        if (StringUtils.isBlank(avatarUrl)) {
-            avatarUrl = !offline ? defaultUrl : offlineUrl;
-        }
-
-        if (avatarUrl.contains("://crafatar.com/")) {
-            avatarUrl = !offline ? defaultUrl : offlineUrl;
-            DiscordSRV.config().setRuntimeValue("AvatarUrl", avatarUrl);
-
-            DiscordSRV.warning("Your AvatarUrl config option uses crafatar.com, which no longer allows usage with Discord. An alternative provider will be used.");
-            DiscordSRV.warning("You should set your AvatarUrl (in config.yml) to an empty string (\"\") to get rid of this warning.");
-        }
+        if (StringUtils.isBlank(avatarUrl)) avatarUrl = "";
 
         if (offline && (avatarUrl.contains("{uuid}") || avatarUrl.contains("{uuid-nodashes}")) && !offlineUuidAvatarUrlNagged) {
             DiscordSRV.error("Your AvatarUrl config option contains {uuid} or {uuid-nodashes} but this server is using offline UUIDs.");
             offlineUuidAvatarUrlNagged = true;
         }
 
-        if (username.startsWith("*")) {
-            // geyser adds * to beginning of its usernames
-            username = username.substring(1);
-        }
-        try {
-            username = URLEncoder.encode(username, "utf8");
-        } catch (UnsupportedEncodingException ignored) {}
+        if (username == null) username = "";
+        if (username.startsWith("*")) username = username.substring(1);
+        username = URLEncoder.encode(username, StandardCharsets.UTF_8);
+        String id = uuid == null ? "" : uuid.toString();
+        String skin = texture == null ? "" : texture;
+        String fallback = "https://crafthead.net/helm/" + (offline ? username : id.replace("-", "")) + "/128#" + skin;
+        if (avatarUrl.isEmpty()) return fallback;
 
-        String usedBaseUrl = avatarUrl;
-        avatarUrl = avatarUrl
-                .replace("{texture}", texture != null ? texture : "")
+        // Validate the final Discord payload after both sets of placeholders. A bad result
+        // for one player must not overwrite the operator's template for everyone.
+        avatarUrl = avatarUrl.replace("{texture}", skin)
                 .replace("{username}", username)
-                .replace("{uuid}", uuid != null ? uuid.toString() : "")
-                .replace("{uuid-nodashes}", uuid.toString().replace("-", ""))
+                .replace("{uuid}", id)
+                .replace("{uuid-nodashes}", id.replace("-", ""))
                 .replace("{size}", "128");
-
-        DiscordSRV.debug("Constructed avatar url: " + avatarUrl + " from " + usedBaseUrl);
-        DiscordSRV.debug("Avatar url is for " + (offline ? "**offline** " : "") + "uuid: " + uuid + ". The texture is: " + texture);
-
+        avatarUrl = PlaceholderUtil.replacePlaceholdersToDiscord(avatarUrl, context);
+        if (avatarUrl == null || !EmbedBuilder.URL_PATTERN.matcher(avatarUrl).matches()
+                || avatarUrl.contains("://crafatar.com/")) {
+            if (invalidAvatarUrlWarned.compareAndSet(false, true)) {
+                DiscordSRV.warning("AvatarUrl produced an unsupported image URL. Using the default for affected players.");
+            }
+            return fallback;
+        }
         return avatarUrl;
     }
 
@@ -2250,11 +2208,10 @@ public class DiscordSRV extends JavaPlugin {
         return responses;
     }
 
-    private static File playerDataFolder = null;
+    private static volatile File primaryWorldFolder;
+
     public static int getTotalPlayerCount() {
-        if (playerDataFolder == null) return 0;
-        File[] playerFiles = playerDataFolder.listFiles(f -> f.getName().endsWith(".dat"));
-        return playerFiles != null ? playerFiles.length : 0;
+        return PlayerUtil.countPlayerFiles(primaryWorldFolder);
     }
 
     /**

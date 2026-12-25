@@ -38,6 +38,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class CommandManager {
@@ -75,9 +76,28 @@ public class CommandManager {
                 }
 
                 Command annotation = method.getAnnotation(Command.class);
-                for (String commandName : annotation.commandNames()) commands.put(commandName.toLowerCase(), method);
+                for (String commandName : annotation.commandNames()) commands.put(commandName.toLowerCase(Locale.ROOT), method);
             }
         }
+    }
+
+    public List<String> complete(CommandSender sender, String[] args) {
+        if (args.length == 0 || !GamePermissionUtil.hasPermission(sender, "discordsrv.discord")) return List.of();
+        String name = args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 1) {
+            return commands.entrySet().stream()
+                    .filter(entry -> entry.getKey().startsWith(name))
+                    .filter(entry -> GamePermissionUtil.hasPermission(sender,
+                            entry.getValue().getAnnotation(Command.class).permission()))
+                    .map(Map.Entry::getKey)
+                    .sorted()
+                    .toList();
+        }
+        if (args.length == 2 && (name.equals("help") || name.equals("?"))
+                && "staff".startsWith(args[1].toLowerCase(Locale.ROOT))
+                && GamePermissionUtil.hasPermission(sender, "discordsrv.help")
+                && CommandHelp.hasStaff(sender, commands)) return List.of("staff");
+        return List.of();
     }
 
     public boolean handle(CommandSender sender, String command, String[] args) {
@@ -86,12 +106,13 @@ public class CommandManager {
             return true;
         }
 
-        if (commands.containsKey(command.toLowerCase())) {
+        if (commands.containsKey(command.toLowerCase(Locale.ROOT))) {
             try {
-                Method commandMethod = commands.get(command.toLowerCase());
+                Method commandMethod = commands.get(command.toLowerCase(Locale.ROOT));
                 Command commandAnnotation = commandMethod.getAnnotation(Command.class);
 
-                if (!GamePermissionUtil.hasPermission(sender, commandAnnotation.permission())) {
+                if (!GamePermissionUtil.hasPermission(sender, commandAnnotation.permission())
+                        || !permitsArguments(sender, commandAnnotation.commandNames()[0], args)) {
                     sender.sendMessage(ChatColor.RED + "You do not have permission to use this command.");
                     return true;
                 }
@@ -114,4 +135,12 @@ public class CommandManager {
         return true;
     }
 
+    // Gate privileged forms before the asynchronous handlers do any lookup.
+    private static boolean permitsArguments(CommandSender sender, String name, String[] args) {
+        return switch (name) {
+            case "link" -> args.length < 2 || GamePermissionUtil.hasPermission(sender, "discordsrv.link.others");
+            case "linked", "unlink" -> args.length == 0 || sender.hasPermission("discordsrv." + name + ".others");
+            default -> true;
+        };
+    }
 }
